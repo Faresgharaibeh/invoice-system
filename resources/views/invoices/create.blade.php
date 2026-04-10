@@ -1,0 +1,270 @@
+@extends('layouts.app')
+
+@section('content')
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h2 class="mb-0">Create Invoice</h2>
+
+            @if(!empty($selectedClientId))
+                @php
+                    $selectedClient = $clients->firstWhere('id', $selectedClientId);
+                @endphp
+
+                @if($selectedClient)
+                    <small class="text-muted">
+                        Creating invoice for: <strong>{{ $selectedClient->name }}</strong>
+                    </small>
+                @endif
+            @endif
+        </div>
+
+        <a href="{{ route('invoices.index') }}" class="btn btn-secondary">Back</a>
+    </div>
+
+    <div class="card shadow-sm p-4">
+        <form action="{{ route('invoices.store') }}" method="POST">
+            @csrf
+
+            <div class="row">
+                <div class="col-md-4 mb-3">
+                    <label class="form-label">Client <span class="text-danger">*</span></label>
+                    <select name="client_id" class="form-control" required>
+                        <option value="">Select Client</option>
+                        @foreach($clients as $client)
+                            <option
+                                value="{{ $client->id }}"
+                                {{ old('client_id', $selectedClientId ?? '') == $client->id ? 'selected' : '' }}
+                            >
+                                {{ $client->name }}
+                            </option>
+                        @endforeach
+                    </select>
+                </div>
+
+                <div class="col-md-4 mb-3">
+                    <label class="form-label">Issue Date <span class="text-danger">*</span></label>
+                    <input
+                        type="date"
+                        name="issue_date"
+                        class="form-control"
+                        value="{{ old('issue_date', date('Y-m-d')) }}"
+                        required
+                    >
+                </div>
+
+                <div class="col-md-4 mb-3">
+                    <label class="form-label">Due Date</label>
+                    <input
+                        type="date"
+                        name="due_date"
+                        class="form-control"
+                        value="{{ old('due_date') }}"
+                    >
+                </div>
+
+                <div class="col-md-12 mb-4">
+                    <label class="form-label">Notes</label>
+                    <textarea name="notes" class="form-control" rows="3">{{ old('notes') }}</textarea>
+                </div>
+            </div>
+
+            <hr class="my-4">
+
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h4 class="mb-0">Invoice Items</h4>
+                <button type="button" class="btn btn-primary btn-sm" id="add-item-btn">+ Add Item</button>
+            </div>
+
+            <div id="items-wrapper">
+                <div class="row item-row border rounded p-3 mb-3">
+                    <div class="col-md-3 mb-3">
+                        <label class="form-label">Item Name</label>
+                        <input type="text" name="items[0][item_name]" class="form-control" required>
+                    </div>
+
+                    <div class="col-md-3 mb-3">
+                        <label class="form-label">Description</label>
+                        <input type="text" name="items[0][description]" class="form-control">
+                    </div>
+
+                    <div class="col-md-2 mb-3">
+                        <label class="form-label">Quantity</label>
+                        <input
+                            type="number"
+                            name="items[0][quantity]"
+                            class="form-control item-quantity"
+                            min="1"
+                            value="1"
+                            required
+                        >
+                    </div>
+
+                    <div class="col-md-2 mb-3">
+                        <label class="form-label">Unit Price</label>
+                        <input
+                            type="number"
+                            step="0.01"
+                            name="items[0][unit_price]"
+                            class="form-control item-unit-price"
+                            min="0"
+                            value="0"
+                            required
+                        >
+                    </div>
+
+                    <div class="col-md-2 mb-3">
+                        <label class="form-label">Line Total</label>
+                        <input type="text" class="form-control item-total" value="0.00" readonly>
+                    </div>
+
+                    <div class="col-md-12 text-end">
+                        <button type="button" class="btn btn-danger btn-sm remove-item-btn">Remove</button>
+                    </div>
+                </div>
+            </div>
+
+            <hr class="my-4">
+
+            <div class="row justify-content-end">
+                <div class="col-md-4">
+                    <div class="mb-3">
+                        <label class="form-label">Subtotal</label>
+                        <input type="text" id="subtotal-display" class="form-control" value="0.00" readonly>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">Tax</label>
+                        <input
+                            type="number"
+                            step="0.01"
+                            min="0"
+                            name="tax"
+                            id="tax-input"
+                            class="form-control"
+                            value="{{ old('tax', 0) }}"
+                        >
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">Discount</label>
+                        <input
+                            type="number"
+                            step="0.01"
+                            min="0"
+                            name="discount"
+                            id="discount-input"
+                            class="form-control"
+                            value="{{ old('discount', 0) }}"
+                        >
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">Total</label>
+                        <input type="text" id="final-total-display" class="form-control" value="0.00" readonly>
+                    </div>
+                </div>
+            </div>
+
+            <button type="submit" class="btn btn-success">Save Invoice</button>
+        </form>
+    </div>
+
+    <script>
+        let itemIndex = 1;
+
+        function recalculateTotals() {
+            let subtotal = 0;
+
+            document.querySelectorAll('.item-row').forEach(function(row) {
+                const quantity = parseFloat(row.querySelector('.item-quantity')?.value) || 0;
+                const unitPrice = parseFloat(row.querySelector('.item-unit-price')?.value) || 0;
+                const lineTotal = quantity * unitPrice;
+
+                const totalField = row.querySelector('.item-total');
+                if (totalField) {
+                    totalField.value = lineTotal.toFixed(2);
+                }
+
+                subtotal += lineTotal;
+            });
+
+            const tax = parseFloat(document.getElementById('tax-input')?.value) || 0;
+            const discount = parseFloat(document.getElementById('discount-input')?.value) || 0;
+
+            let finalTotal = subtotal + tax - discount;
+
+            if (finalTotal < 0) {
+                finalTotal = 0;
+            }
+
+            document.getElementById('subtotal-display').value = subtotal.toFixed(2);
+            document.getElementById('final-total-display').value = finalTotal.toFixed(2);
+        }
+
+        document.getElementById('add-item-btn').addEventListener('click', function() {
+            const wrapper = document.getElementById('items-wrapper');
+
+            const row = document.createElement('div');
+            row.className = 'row item-row border rounded p-3 mb-3';
+
+            row.innerHTML = `
+                <div class="col-md-3 mb-3">
+                    <label class="form-label">Item Name</label>
+                    <input type="text" name="items[${itemIndex}][item_name]" class="form-control" required>
+                </div>
+
+                <div class="col-md-3 mb-3">
+                    <label class="form-label">Description</label>
+                    <input type="text" name="items[${itemIndex}][description]" class="form-control">
+                </div>
+
+                <div class="col-md-2 mb-3">
+                    <label class="form-label">Quantity</label>
+                    <input type="number" name="items[${itemIndex}][quantity]" class="form-control item-quantity" min="1" value="1" required>
+                </div>
+
+                <div class="col-md-2 mb-3">
+                    <label class="form-label">Unit Price</label>
+                    <input type="number" step="0.01" name="items[${itemIndex}][unit_price]" class="form-control item-unit-price" min="0" value="0" required>
+                </div>
+
+                <div class="col-md-2 mb-3">
+                    <label class="form-label">Line Total</label>
+                    <input type="text" class="form-control item-total" value="0.00" readonly>
+                </div>
+
+                <div class="col-md-12 text-end">
+                    <button type="button" class="btn btn-danger btn-sm remove-item-btn">Remove</button>
+                </div>
+            `;
+
+            wrapper.appendChild(row);
+            itemIndex++;
+            recalculateTotals();
+        });
+
+        document.addEventListener('input', function(e) {
+            if (
+                e.target.classList.contains('item-quantity') ||
+                e.target.classList.contains('item-unit-price') ||
+                e.target.id === 'tax-input' ||
+                e.target.id === 'discount-input'
+            ) {
+                recalculateTotals();
+            }
+        });
+
+        document.addEventListener('click', function(e) {
+            if (e.target.classList.contains('remove-item-btn')) {
+                const rows = document.querySelectorAll('.item-row');
+
+                if (rows.length > 1) {
+                    e.target.closest('.item-row').remove();
+                    recalculateTotals();
+                }
+            }
+        });
+
+        recalculateTotals();
+    </script>
+@endsection
